@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from '@playwright/test'
+import { test, expect, type Browser, type Page, type TestInfo } from '@playwright/test'
 
 // ===================== 产品截图（README 用） =====================
 // 在真实后端栈上走一遍完整产品流程并截图：登录/注册页、房间列表、双人会议（假摄像头画面）、
@@ -41,10 +41,24 @@ async function registerAndLogin(page: Page, account: Account) {
   await page.waitForURL(url => url.pathname === '/', { timeout: 20000 })
 }
 
-async function newUserPage(browser: Browser, viewport = { width: 1366, height: 820 }) {
+// 两个浏览器的 console 输出始终作为附件上传：媒体 E2EE / SFU 的问题只能从这里看
+const consoleCaptures: { name: string; lines: string[] }[] = []
+
+async function newUserPage(browser: Browser, name: string, viewport = { width: 1366, height: 820 }) {
   const context = await browser.newContext({ permissions: ['camera', 'microphone'], viewport, deviceScaleFactor: 1 })
   const page = await context.newPage()
+  const lines: string[] = []
+  page.on('console', msg => lines.push(`${new Date().toISOString()} [${msg.type()}] ${msg.text()}`))
+  page.on('pageerror', err => lines.push(`${new Date().toISOString()} [pageerror] ${err.message}`))
+  consoleCaptures.push({ name, lines })
   return { context, page }
+}
+
+async function attachConsoleLogs(testInfo: TestInfo) {
+  for (const capture of consoleCaptures) {
+    await testInfo.attach(`${capture.name}-console.log`, { body: capture.lines.join('\n'), contentType: 'text/plain' })
+  }
+  consoleCaptures.length = 0
 }
 
 async function shot(page: Page, name: string) {
@@ -68,6 +82,10 @@ test.describe('product screenshots (E2E_SCREENSHOTS=1 + backend stack)', () => {
   test.skip(!process.env.E2E_SCREENSHOTS, 'set E2E_SCREENSHOTS=1 to enable')
   test.skip(({ browserName }) => browserName !== 'chromium', 'fake media devices are only available in Chromium')
 
+  test.afterEach(async ({}, testInfo) => {
+    await attachConsoleLogs(testInfo)
+  })
+
   test('walk through the product and capture screenshots', async ({ browser }) => {
     test.setTimeout(240_000)
     const suffix = String(Date.now()).slice(-6)
@@ -75,7 +93,7 @@ test.describe('product screenshots (E2E_SCREENSHOTS=1 + backend stack)', () => {
     const bobAccount = makeAccount('xiaohong', suffix, '138')
 
     // 1) 登录页 / 注册页
-    const alice = await newUserPage(browser)
+    const alice = await newUserPage(browser, 'alice')
     await alice.page.goto('/login')
     await expect(alice.page.getByPlaceholder('手机号/邮箱/用户名')).toBeVisible()
     await shot(alice.page, '01-login')
@@ -105,7 +123,7 @@ test.describe('product screenshots (E2E_SCREENSHOTS=1 + backend stack)', () => {
     await expect(alice.page.getByTestId('media-status')).toHaveText('媒体已连接', { timeout: 40000 })
 
     // 3) 第二位成员加入，双方开摄像头（Chromium 假摄像头输出测试画面）
-    const bob = await newUserPage(browser)
+    const bob = await newUserPage(browser, 'bob')
     await registerAndLogin(bob.page, bobAccount)
     await bob.page.goto(meetingUrl)
     await expect(bob.page.getByTestId('media-status')).toHaveText('媒体已连接', { timeout: 40000 })
@@ -115,6 +133,8 @@ test.describe('product screenshots (E2E_SCREENSHOTS=1 + backend stack)', () => {
     await bob.page.getByRole('button', { name: '开启摄像头' }).click()
     await expect(alice.page.locator('video')).toHaveCount(2, { timeout: 40000 })
     await expect(bob.page.locator('video')).toHaveCount(2, { timeout: 40000 })
+    // 先截一张诊断图（无论视频是否出画面），再等待所有视频真正播放
+    await alice.page.screenshot({ path: `${OUT}/debug-before-wait.png` })
     await waitVideosPlaying(alice.page)
     await waitVideosPlaying(bob.page)
     await shot(alice.page, '05-meeting-two-users')

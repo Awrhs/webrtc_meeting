@@ -118,8 +118,8 @@ jobs:
           path: frontend/screenshots
           if-no-files-found: ignore
 
-      - name: Upload backend logs and Playwright report on failure
-        if: failure()
+      - name: Upload backend logs and Playwright report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: screenshots-diagnostics
