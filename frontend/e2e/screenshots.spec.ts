@@ -48,9 +48,20 @@ async function newUserPage(browser: Browser, viewport = { width: 1366, height: 8
 }
 
 async function shot(page: Page, name: string) {
-  // 等一帧动画/视频渲染稳定
+  // 等提示消息消失、页面回到顶部、再给一帧动画/视频渲染稳定
+  await expect(page.locator('.ant-message-notice')).toHaveCount(0, { timeout: 15000 })
+  await page.evaluate(() => window.scrollTo(0, 0))
   await page.waitForTimeout(800)
   await page.screenshot({ path: `${OUT}/${name}.png` })
+}
+
+// 所有 <video> 都真正出画面（远端轨道要等关键帧到达，刚挂上流时是黑的）
+async function waitVideosPlaying(page: Page) {
+  await page.waitForFunction(
+    () => Array.from(document.querySelectorAll('video')).every(v => v.videoWidth > 0 && v.currentTime > 0.5),
+    undefined,
+    { timeout: 40000 },
+  )
 }
 
 test.describe('product screenshots (E2E_SCREENSHOTS=1 + backend stack)', () => {
@@ -104,7 +115,8 @@ test.describe('product screenshots (E2E_SCREENSHOTS=1 + backend stack)', () => {
     await bob.page.getByRole('button', { name: '开启摄像头' }).click()
     await expect(alice.page.locator('video')).toHaveCount(2, { timeout: 40000 })
     await expect(bob.page.locator('video')).toHaveCount(2, { timeout: 40000 })
-    await alice.page.waitForTimeout(1500)
+    await waitVideosPlaying(alice.page)
+    await waitVideosPlaying(bob.page)
     await shot(alice.page, '05-meeting-two-users')
 
     // 4) 端到端加密聊天
