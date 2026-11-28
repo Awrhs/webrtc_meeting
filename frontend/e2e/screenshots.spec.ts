@@ -1,0 +1,145 @@
+import { test, expect, type Browser, type Page } from '@playwright/test'
+
+// ===================== 产品截图（README 用） =====================
+// 在真实后端栈上走一遍完整产品流程并截图：登录/注册页、房间列表、双人会议（假摄像头画面）、
+// 端到端加密聊天、手机竖屏布局、个人中心。只在 E2E_SCREENSHOTS=1 时执行，仅 Chromium。
+// CI：.github/workflows/screenshots.yml（手动触发），产物 product-screenshots 下载后放到 docs/screenshots/。
+
+const OUT = 'screenshots'
+
+interface Account {
+  username: string
+  email: string
+  phone: string
+  password: string
+}
+
+function makeAccount(prefix: string, suffix: string, phonePrefix: string): Account {
+  return {
+    username: `${prefix}${suffix}`,
+    email: `${prefix}${suffix}@example.com`,
+    phone: `${phonePrefix}${suffix}`,
+    password: 'Password123',
+  }
+}
+
+async function fillRegisterForm(page: Page, account: Account) {
+  await page.goto('/register')
+  await page.getByPlaceholder('请输入用户名').fill(account.username)
+  await page.getByPlaceholder('请输入邮箱').fill(account.email)
+  await page.getByPlaceholder('请输入手机号').fill(account.phone)
+  await page.getByPlaceholder('请输入密码').fill(account.password)
+}
+
+async function registerAndLogin(page: Page, account: Account) {
+  await fillRegisterForm(page, account)
+  await page.getByRole('button', { name: '注册' }).click()
+  await page.waitForURL(/\/login/, { timeout: 20000 })
+  await page.getByPlaceholder('手机号/邮箱/用户名').fill(account.username)
+  await page.getByPlaceholder('密码').fill(account.password)
+  await page.getByRole('button', { name: '登录' }).click()
+  await page.waitForURL(url => url.pathname === '/', { timeout: 20000 })
+}
+
+async function newUserPage(browser: Browser, viewport = { width: 1366, height: 820 }) {
+  const context = await browser.newContext({ permissions: ['camera', 'microphone'], viewport, deviceScaleFactor: 1 })
+  const page = await context.newPage()
+  return { context, page }
+}
+
+async function shot(page: Page, name: string) {
+  // 等一帧动画/视频渲染稳定
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: `${OUT}/${name}.png` })
+}
+
+test.describe('product screenshots (E2E_SCREENSHOTS=1 + backend stack)', () => {
+  test.skip(!process.env.E2E_SCREENSHOTS, 'set E2E_SCREENSHOTS=1 to enable')
+  test.skip(({ browserName }) => browserName !== 'chromium', 'fake media devices are only available in Chromium')
+
+  test('walk through the product and capture screenshots', async ({ browser }) => {
+    test.setTimeout(240_000)
+    const suffix = String(Date.now()).slice(-6)
+    const aliceAccount = makeAccount('xiaoming', suffix, '139')
+    const bobAccount = makeAccount('xiaohong', suffix, '138')
+
+    // 1) 登录页 / 注册页
+    const alice = await newUserPage(browser)
+    await alice.page.goto('/login')
+    await expect(alice.page.getByPlaceholder('手机号/邮箱/用户名')).toBeVisible()
+    await shot(alice.page, '01-login')
+
+    await fillRegisterForm(alice.page, aliceAccount)
+    await shot(alice.page, '02-register')
+    await alice.page.getByRole('button', { name: '注册' }).click()
+    await alice.page.waitForURL(/\/login/, { timeout: 20000 })
+    await alice.page.getByPlaceholder('手机号/邮箱/用户名').fill(aliceAccount.username)
+    await alice.page.getByPlaceholder('密码').fill(aliceAccount.password)
+    await alice.page.getByRole('button', { name: '登录' }).click()
+    await alice.page.waitForURL(url => url.pathname === '/', { timeout: 20000 })
+
+    // 2) 创建房间 → 进入会议；回到首页截房间列表
+    await alice.page.getByRole('button', { name: '创建房间' }).click()
+    await alice.page.getByPlaceholder('请输入房间名称').fill('周一产品例会')
+    await shot(alice.page, '03-create-room')
+    await alice.page.getByRole('button', { name: /^创\s?建$/ }).click()
+    await alice.page.waitForURL(/\/meeting\/\d+/, { timeout: 20000 })
+    const meetingUrl = alice.page.url()
+    await expect(alice.page.getByTestId('media-status')).toHaveText('媒体已连接', { timeout: 40000 })
+
+    await alice.page.goto('/')
+    await expect(alice.page.getByText('周一产品例会').first()).toBeVisible({ timeout: 15000 })
+    await shot(alice.page, '04-room-list')
+    await alice.page.goto(meetingUrl)
+    await expect(alice.page.getByTestId('media-status')).toHaveText('媒体已连接', { timeout: 40000 })
+
+    // 3) 第二位成员加入，双方开摄像头（Chromium 假摄像头输出测试画面）
+    const bob = await newUserPage(browser)
+    await registerAndLogin(bob.page, bobAccount)
+    await bob.page.goto(meetingUrl)
+    await expect(bob.page.getByTestId('media-status')).toHaveText('媒体已连接', { timeout: 40000 })
+    await expect(alice.page.getByText(bobAccount.username).first()).toBeVisible({ timeout: 30000 })
+
+    await alice.page.getByRole('button', { name: '开启摄像头' }).click()
+    await bob.page.getByRole('button', { name: '开启摄像头' }).click()
+    await expect(alice.page.locator('video')).toHaveCount(2, { timeout: 40000 })
+    await expect(bob.page.locator('video')).toHaveCount(2, { timeout: 40000 })
+    await alice.page.waitForTimeout(1500)
+    await shot(alice.page, '05-meeting-two-users')
+
+    // 4) 端到端加密聊天
+    await alice.page.getByRole('tab', { name: '聊天' }).click()
+    await bob.page.getByRole('tab', { name: '聊天' }).click()
+    const aliceInput = alice.page.getByPlaceholder('输入消息（端到端加密）')
+    const bobInput = bob.page.getByPlaceholder('输入消息（端到端加密）')
+    await expect(aliceInput).toBeEnabled({ timeout: 40000 })
+    await expect(bobInput).toBeEnabled({ timeout: 40000 })
+
+    const lines: [Page, string][] = [
+      [alice.page, '大家好，今天先过一下上周的进度'],
+      [bob.page, '收到，我这边的接口已经合并了'],
+      [alice.page, '好的，待会共享屏幕一起看一下'],
+    ]
+    for (const [page, text] of lines) {
+      const input = page.getByPlaceholder('输入消息（端到端加密）')
+      await input.fill(text)
+      await input.press('Enter')
+      await expect(alice.page.getByText(text)).toBeVisible({ timeout: 30000 })
+      await expect(bob.page.getByText(text)).toBeVisible({ timeout: 30000 })
+    }
+    await shot(alice.page, '06-e2ee-chat')
+
+    // 5) 手机竖屏布局（PWA）
+    await bob.page.setViewportSize({ width: 390, height: 844 })
+    await bob.page.waitForTimeout(1000)
+    await shot(bob.page, '07-mobile-meeting')
+
+    // 6) 个人中心（设备管理 / 修改密码 / E2EE 安全）
+    await alice.page.goto('/profile')
+    await expect(alice.page.getByText(aliceAccount.username).first()).toBeVisible({ timeout: 15000 })
+    await shot(alice.page, '08-profile')
+
+    await alice.context.close()
+    await bob.context.close()
+  })
+})

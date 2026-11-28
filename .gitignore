@@ -139,6 +139,7 @@ node_modules/
 frontend/dist/
 frontend/playwright-report/
 frontend/test-results/
+frontend/screenshots/
 
 # Uploads / recordings (runtime data)
 uploads/
