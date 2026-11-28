@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { test, expect, type Browser, type Page, type TestInfo } from '@playwright/test'
 
 // ===================== 产品截图（README 用） =====================
@@ -55,8 +56,12 @@ async function newUserPage(browser: Browser, name: string, viewport = { width: 1
 }
 
 async function attachConsoleLogs(testInfo: TestInfo) {
+  mkdirSync(OUT, { recursive: true })
   for (const capture of consoleCaptures) {
-    await testInfo.attach(`${capture.name}-console.log`, { body: capture.lines.join('\n'), contentType: 'text/plain' })
+    const body = capture.lines.join('\n')
+    // HTML 报告会剥掉内联附件内容，所以同时写成文件随截图产物一起上传
+    writeFileSync(`${OUT}/${capture.name}-console.log`, body)
+    await testInfo.attach(`${capture.name}-console.log`, { body, contentType: 'text/plain' })
   }
   consoleCaptures.length = 0
 }
