@@ -168,7 +168,16 @@ test.describe('full meeting E2E (requires E2E_FULL=1 + backend stack)', () => {
     await expect(bob.page.getByText(text)).toBeVisible({ timeout: 30000 })
     await expect(alice.page.getByText(text)).toBeVisible({ timeout: 30000 })
 
-    // 6) 手机竖屏布局：顶栏不压视频、整页不滚动
+    // 6) 桌面布局：成员/聊天面板在视频区右侧（antd Layout 无 Sider 时默认纵向，曾把面板挤到视频下方）
+    const desktop = await bob.page.evaluate(() => {
+      const video = document.querySelector('.meeting-video-area')!.getBoundingClientRect()
+      const panel = document.querySelector('.meeting-side-panel')!.getBoundingClientRect()
+      return { videoRight: video.right, panelLeft: panel.left, videoTop: video.top, panelTop: panel.top }
+    })
+    expect(desktop.panelLeft, JSON.stringify(desktop)).toBeGreaterThanOrEqual(desktop.videoRight - 1)
+    expect(Math.abs(desktop.panelTop - desktop.videoTop), JSON.stringify(desktop)).toBeLessThan(2)
+
+    // 7) 手机竖屏布局：顶栏不压视频、整页不滚动
     await bob.page.setViewportSize({ width: 390, height: 844 })
     await bob.page.waitForTimeout(500)
     await expectMobileMeetingLayoutSound(bob.page)

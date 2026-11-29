@@ -209,9 +209,11 @@ html, body, #root {
   overflow: hidden;
 }
 
-/* 内层 Layout 不能继承 .ant-layout 的 min-height: 100vh，否则加上顶栏后整体超出视口、页面出现滚动条 */
+/* 内层 Layout 不能继承 .ant-layout 的 min-height: 100vh，否则加上顶栏后整体超出视口、页面出现滚动条。
+   antd Layout 只有在子元素是 Sider 时才横向排列，这里侧面板是普通 div，需显式指定横向：视频区在左、成员/聊天面板在右 */
 .meeting-main-layout {
   flex: 1 1 auto;
+  flex-direction: row;
   min-height: 0 !important;
 }
 
