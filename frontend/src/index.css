@@ -217,8 +217,15 @@ html, body, #root {
   min-height: 0 !important;
 }
 
-.meeting-video-area,
+.meeting-video-area {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* 侧面板固定 350px，不随视频区挤压收缩（否则聊天/控制栏会被压成一条） */
 .meeting-side-panel {
+  flex: 0 0 350px;
   min-height: 0;
   min-width: 0;
 }
@@ -266,7 +273,7 @@ html, body, #root {
   /* 会议页右侧的成员/聊天面板：移动端改为底部固定区域，面板内部滚动而不是撑开页面 */
   .meeting-side-panel {
     width: 100% !important;
-    flex: 0 0 auto;
+    flex: 0 0 auto !important;
     max-height: 45vh;
     border-left: none !important;
     border-top: 1px solid #f0f0f0 !important;

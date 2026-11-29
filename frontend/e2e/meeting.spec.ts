@@ -172,9 +172,10 @@ test.describe('full meeting E2E (requires E2E_FULL=1 + backend stack)', () => {
     const desktop = await bob.page.evaluate(() => {
       const video = document.querySelector('.meeting-video-area')!.getBoundingClientRect()
       const panel = document.querySelector('.meeting-side-panel')!.getBoundingClientRect()
-      return { videoRight: video.right, panelLeft: panel.left, videoTop: video.top, panelTop: panel.top }
+      return { videoRight: video.right, panelLeft: panel.left, panelWidth: panel.width, videoTop: video.top, panelTop: panel.top }
     })
     expect(desktop.panelLeft, JSON.stringify(desktop)).toBeGreaterThanOrEqual(desktop.videoRight - 1)
+    expect(desktop.panelWidth, JSON.stringify(desktop)).toBeGreaterThanOrEqual(340)
     expect(Math.abs(desktop.panelTop - desktop.videoTop), JSON.stringify(desktop)).toBeLessThan(2)
 
     // 7) 手机竖屏布局：顶栏不压视频、整页不滚动
