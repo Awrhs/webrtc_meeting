@@ -96,8 +96,8 @@ jobs:
         run: npm ci
         working-directory: frontend
 
-      - name: Build frontend (pointing at local backend)
-        run: npm run build
+      - name: Build frontend (pointing at local backend, console logs kept for diagnostics)
+        run: KEEP_CONSOLE=1 npm run build
         working-directory: frontend
 
       - name: Install Playwright Chromium and CJK fonts
