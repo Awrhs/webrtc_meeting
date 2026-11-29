@@ -2,6 +2,22 @@
 
 基于Pion WebRTC的企业级音视频会议系统，采用SFU架构支持多人会议。
 
+## 📸 产品截图
+
+> 以下截图由 GitHub Actions 的 [`screenshots.yml`](.github/workflows/screenshots.yml) 工作流自动生成：在真实后端栈（API + SFU + Postgres + Redis）上用 Chromium 假摄像头走一遍完整流程并截屏，所以画面里是 Chromium 的测试图案而不是真人。重新生成：`gh workflow run screenshots.yml`，下载产物 `product-screenshots` 放到 `docs/screenshots/`。
+
+| 登录 | 创建房间 |
+|------|---------|
+| ![登录](docs/screenshots/01-login.png) | ![创建房间](docs/screenshots/03-create-room.png) |
+
+| 房间列表 | 双人会议（双方摄像头，媒体 E2EE 已启用） |
+|---------|------------------------------------------|
+| ![房间列表](docs/screenshots/04-room-list.png) | ![双人会议](docs/screenshots/05-meeting-two-users.png) |
+
+| 端到端加密聊天（Sender Keys） | 个人中心（资料 / 登录设备 / 修改密码） |
+|------------------------------|--------------------------------------|
+| ![加密聊天](docs/screenshots/06-e2ee-chat.png) | ![个人中心](docs/screenshots/08-profile.png) |
+
 ## 📋 技术栈
 
 ### 后端
