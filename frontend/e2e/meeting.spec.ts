@@ -125,6 +125,12 @@ test.describe('full meeting E2E (requires E2E_FULL=1 + backend stack)', () => {
     await alice.page.getByRole('button', { name: '开启摄像头' }).click()
     await expect(alice.page.getByRole('button', { name: '关闭摄像头' })).toBeVisible({ timeout: 15000 })
     await expect(bob.page.locator('video').first()).toBeVisible({ timeout: 40000 })
+    // 元素存在不等于有画面：媒体 E2EE 曾把 VP8 帧头一起加密，远端解不出关键帧、videoWidth 一直是 0
+    await bob.page.waitForFunction(
+      () => Array.from(document.querySelectorAll('video')).some(v => v.videoWidth > 0 && v.currentTime > 0.5),
+      undefined,
+      { timeout: 40000 },
+    )
 
     // 5) 端到端加密聊天：公钥交换完成后输入框才可用；Alice 发送，Bob 看到明文
     await alice.page.getByRole('tab', { name: '聊天' }).click()

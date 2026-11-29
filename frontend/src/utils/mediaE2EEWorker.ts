@@ -1,8 +1,6 @@
-const MAGIC = new Uint8Array([0x4D, 0x45, 0x32, 0x45]) // "ME2E"
-const VERSION = 2
-// 头部：magic(4) + version(1) + epoch(4) + counter(4) + iv(12) = 25 字节
-// counter 为发送方单调递增序号，接收方据此做重放防护（滑动窗口）
-const HEADER_SIZE = 4 + 1 + 4 + 4 + 12
+import { clearPrefixLength, decryptFrame, encryptFrame, parseFrameHeader, type FrameKind, type FrameType } from './mediaE2EEFrame'
+
+// 帧格式（明文前缀 + 帧头 + 密文）见 mediaE2EEFrame.ts
 const REPLAY_WINDOW_SIZE = 128
 
 interface SendKeyState {
@@ -86,68 +84,9 @@ function report(type: string, details: Record<string, unknown> = {}) {
   })
 }
 
-function encodeFrameHeader(epoch: number, counter: number, iv: Uint8Array): Uint8Array {
-  const header = new Uint8Array(HEADER_SIZE)
-  header.set(MAGIC, 0)
-  header[4] = VERSION
-  const view = new DataView(header.buffer)
-  view.setUint32(5, epoch, false)
-  view.setUint32(9, counter, false)
-  header.set(iv, 13)
-  return header
-}
-
-function parseFrameHeader(data: ArrayBuffer): { epoch: number; counter: number; iv: Uint8Array; payloadOffset: number } | null {
-  if (data.byteLength < HEADER_SIZE) return null
-  const bytes = new Uint8Array(data)
-  if (bytes[0] !== 0x4D || bytes[1] !== 0x45 || bytes[2] !== 0x32 || bytes[3] !== 0x45) return null
-  if (bytes[4] !== VERSION) return null
-  const view = new DataView(data)
-  const epoch = view.getUint32(5, false)
-  const counter = view.getUint32(9, false)
-  const iv = bytes.slice(13, 25)
-  return { epoch, counter, iv, payloadOffset: HEADER_SIZE }
-}
-
 async function importAesKey(keyBase64: string): Promise<CryptoKey> {
   const raw = Uint8Array.from(atob(keyBase64), c => c.charCodeAt(0))
   return crypto.subtle.importKey('raw', raw.buffer as ArrayBuffer, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
-}
-
-async function encryptFrame(frameData: ArrayBuffer, key: CryptoKey, epoch: number): Promise<ArrayBuffer> {
-  const iv = crypto.getRandomValues(new Uint8Array(12))
-  sendCounter = (sendCounter + 1) >>> 0
-  const header = encodeFrameHeader(epoch, sendCounter, iv)
-  // 帧头前 13 字节（magic+version+epoch+counter，不含 IV）作为 AAD 参与认证
-  const aad = header.slice(0, 13)
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 },
-    key,
-    frameData
-  )
-  const result = new Uint8Array(header.length + ciphertext.byteLength)
-  result.set(header, 0)
-  result.set(new Uint8Array(ciphertext), header.length)
-  return result.buffer as ArrayBuffer
-}
-
-async function decryptFrame(frameData: ArrayBuffer, key: CryptoKey): Promise<ArrayBuffer | null> {
-  const parsed = parseFrameHeader(frameData)
-  if (!parsed) return null
-
-  const ciphertext = new Uint8Array(frameData, parsed.payloadOffset)
-  try {
-    // AAD 必须与加密侧一致：帧头前 13 字节（magic+version+epoch+counter，不含 IV）
-    const ivBuf = new Uint8Array(parsed.iv)
-    const aad = new Uint8Array(frameData.slice(0, 13))
-    return await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: ivBuf, additionalData: aad, tagLength: 128 },
-      key,
-      ciphertext
-    )
-  } catch {
-    return null
-  }
 }
 
 onrtctransform = (event: RTCRtpTransformEvent) => {
@@ -168,9 +107,14 @@ onrtctransform = (event: RTCRtpTransformEvent) => {
         const { done, value } = await reader.read()
         if (done) break
 
+        const kind: FrameKind = options.kind === 'audio' ? 'audio' : 'video'
+        const frameType: FrameType = (value as unknown as { type?: FrameType }).type
+        const prefix = clearPrefixLength(kind, frameType, value.data.byteLength)
+
         if (direction === 'send' && currentSendKey) {
           try {
-            const encrypted = await encryptFrame(value.data, currentSendKey.key, currentSendKey.epoch)
+            sendCounter = (sendCounter + 1) >>> 0
+            const encrypted = await encryptFrame(value.data, currentSendKey.key, currentSendKey.epoch, sendCounter, prefix)
             value.data = encrypted
             diagnostics.encryptedFrames++
             if (diagnostics.encryptedFrames === 1 || diagnostics.encryptedFrames % 300 === 0) {
@@ -181,13 +125,13 @@ onrtctransform = (event: RTCRtpTransformEvent) => {
             report('frame-encrypt-failed')
           }
         } else if (direction === 'recv') {
-          const parsed = parseFrameHeader(value.data)
+          const parsed = parseFrameHeader(value.data, prefix)
           if (parsed) {
             const keyEntry = receiveKeys.get(`${options.trackId}:${parsed.epoch}`)
             if (keyEntry) {
-              // 先解密认证（AAD 覆盖帧头），认证通过后再做重放窗口检查：
+              // 先解密认证（AAD 覆盖明文前缀与帧头），认证通过后再做重放窗口检查：
               // 解密失败的帧不污染重放窗口。
-              const decrypted = await decryptFrame(value.data, keyEntry.key)
+              const decrypted = await decryptFrame(value.data, keyEntry.key, prefix)
               if (decrypted !== null) {
                 if (!checkAndUpdateReplay(`${options.trackId}:${parsed.epoch}`, parsed.counter)) {
                   diagnostics.unknownEpochs++
