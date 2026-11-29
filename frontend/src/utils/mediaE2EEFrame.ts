@@ -61,8 +61,9 @@ export function parseFrameHeader(data: ArrayBuffer, offset: number): ParsedHeade
   return { epoch, counter, iv, payloadOffset: offset + HEADER_SIZE }
 }
 
-function buildAAD(prefix: Uint8Array, headerBytes: Uint8Array): Uint8Array {
-  const aad = new Uint8Array(prefix.length + AAD_HEADER_BYTES)
+function buildAAD(prefix: Uint8Array, headerBytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  // 显式用 ArrayBuffer 分配：TS 5.7+ 的 Uint8Array<ArrayBufferLike> 不能直接作为 BufferSource
+  const aad = new Uint8Array(new ArrayBuffer(prefix.length + AAD_HEADER_BYTES))
   aad.set(prefix, 0)
   aad.set(headerBytes.subarray(0, AAD_HEADER_BYTES), prefix.length)
   return aad
@@ -106,7 +107,7 @@ export async function decryptFrame(
   const ciphertext = new Uint8Array(frameData, parsed.payloadOffset)
   try {
     const plaintext = await subtle.decrypt(
-      { name: 'AES-GCM', iv: new Uint8Array(parsed.iv), additionalData: buildAAD(prefix, header), tagLength: 128 },
+      { name: 'AES-GCM', iv: new Uint8Array(parsed.iv) as Uint8Array<ArrayBuffer>, additionalData: buildAAD(prefix, header), tagLength: 128 },
       key,
       ciphertext,
     )
