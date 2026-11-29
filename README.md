@@ -18,6 +18,10 @@
 |------------------------------|--------------------------------------|
 | ![加密聊天](docs/screenshots/06-e2ee-chat.png) | ![个人中心](docs/screenshots/08-profile.png) |
 
+| 手机竖屏（PWA，390×844）：视频区在上、成员/聊天面板与控制栏在下 |
+|:--:|
+| <img src="docs/screenshots/07-mobile-meeting.png" alt="手机竖屏会议" width="300"> |
+
 ## 📋 技术栈
 
 ### 后端
