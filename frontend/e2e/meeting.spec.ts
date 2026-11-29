@@ -1,5 +1,30 @@
 import { test, expect, type Browser, type Page, type TestInfo } from '@playwright/test'
 
+// 手机竖屏下会议页不能出现"顶栏压住视频区"和"整页可滚动"：顶栏底边必须在第一个视频上边之上，
+// 文档高度不超过视口（Layout 为 100dvh，内层面板各自滚动）
+async function expectMobileMeetingLayoutSound(page: Page) {
+  const metrics = await page.evaluate(() => {
+    const header = document.querySelector('.meeting-header')?.getBoundingClientRect()
+    const video = document.querySelector('.meeting-video-area')?.getBoundingClientRect()
+    const panel = document.querySelector('.meeting-side-panel')?.getBoundingClientRect()
+    const doc = document.scrollingElement!
+    return {
+      headerBottom: header?.bottom ?? -1,
+      headerHeight: header?.height ?? -1,
+      videoTop: video?.top ?? -1,
+      videoHeight: video?.height ?? -1,
+      panelBottom: panel?.bottom ?? -1,
+      scrollHeight: doc.scrollHeight,
+      innerHeight: window.innerHeight,
+    }
+  })
+  expect(metrics.headerHeight, JSON.stringify(metrics)).toBeGreaterThan(0)
+  expect(metrics.videoHeight, JSON.stringify(metrics)).toBeGreaterThan(120)
+  expect(metrics.headerBottom, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.videoTop + 1)
+  expect(metrics.panelBottom, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.innerHeight + 1)
+  expect(metrics.scrollHeight, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.innerHeight + 1)
+}
+
 // ===================== 冒烟套件：应用外壳可加载（不依赖真实后端） =====================
 // CI 中用静态预览服务器跑：npm run build && npx playwright test
 
@@ -142,6 +167,11 @@ test.describe('full meeting E2E (requires E2E_FULL=1 + backend stack)', () => {
     await aliceInput.press('Enter')
     await expect(bob.page.getByText(text)).toBeVisible({ timeout: 30000 })
     await expect(alice.page.getByText(text)).toBeVisible({ timeout: 30000 })
+
+    // 6) 手机竖屏布局：顶栏不压视频、整页不滚动
+    await bob.page.setViewportSize({ width: 390, height: 844 })
+    await bob.page.waitForTimeout(500)
+    await expectMobileMeetingLayoutSound(bob.page)
 
     await alice.context.close()
     await bob.context.close()

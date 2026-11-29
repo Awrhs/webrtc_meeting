@@ -200,20 +200,88 @@ html, body, #root {
   color: white;
 }
 
+/* ==================== 会议页布局 ==================== */
+
+/* 会议页整体占满视口；dvh 在移动端浏览器地址栏收起/展开时也不会溢出 */
+.meeting-layout {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* 内层 Layout 不能继承 .ant-layout 的 min-height: 100vh，否则加上顶栏后整体超出视口、页面出现滚动条 */
+.meeting-main-layout {
+  flex: 1 1 auto;
+  min-height: 0 !important;
+}
+
+.meeting-video-area,
+.meeting-side-panel {
+  min-height: 0;
+  min-width: 0;
+}
+
 /* ==================== 移动端响应式（PWA） ==================== */
 
 /* 小屏幕（手机）：会议页改为上下布局，侧面板改为底部区域 */
 @media (max-width: 768px) {
+  /* 顶栏：antd Header 固定 64px 高、64px 行高，窄屏上标签换行后会压到视频区；改为自适应高度并允许换行 */
+  .meeting-header {
+    height: auto !important;
+    min-height: 48px;
+    line-height: 1.5 !important;
+    padding: 8px 12px !important;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .meeting-header-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .meeting-header-info > * {
+    margin-left: 0 !important;
+  }
+
+  .meeting-header .ant-tag {
+    margin-inline-end: 0;
+  }
+
   .meeting-main-layout {
     flex-direction: column !important;
   }
 
-  /* 会议页右侧的成员/聊天面板：移动端改为底部固定区域 */
+  .meeting-video-area {
+    flex: 1 1 0 !important;
+  }
+
+  /* 会议页右侧的成员/聊天面板：移动端改为底部固定区域，面板内部滚动而不是撑开页面 */
   .meeting-side-panel {
     width: 100% !important;
+    flex: 0 0 auto;
     max-height: 45vh;
     border-left: none !important;
     border-top: 1px solid #f0f0f0 !important;
+    overflow: hidden;
+  }
+
+  .meeting-side-panel .ant-tabs {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .meeting-side-panel .ant-tabs-content-holder {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
   }
 
   /* 屏幕共享大屏与侧栏也纵向排列 */

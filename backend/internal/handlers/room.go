@@ -106,7 +106,9 @@ func (h *Handler) JoinRoom(c *gin.Context) {
 		return
 	}
 
-	h.hub.BroadcastUserJoined(result.Room.ID, userID)
+	// user_joined 只由信令层在收到该用户的 join_room 时广播一次（见 signaling.Client.handleMessage）。
+	// 这里不再重复广播：REST 入会成功时新成员的信令尚未连上，此时广播只会让在场成员弹两次提示、
+	// 多做一次无人能收到的密钥轮换。
 
 	sfuURL, _ := h.roomService.PickSFUEndpoint(result.Room.ID)
 	iceServers, iceTTL := h.iceServersFor(userID, time.Now())

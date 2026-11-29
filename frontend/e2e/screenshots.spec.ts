@@ -1,6 +1,31 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { test, expect, type Browser, type Page, type TestInfo } from '@playwright/test'
 
+// 手机竖屏下会议页不能出现"顶栏压住视频区"和"整页可滚动"：顶栏底边必须在第一个视频上边之上，
+// 文档高度不超过视口（Layout 为 100dvh，内层面板各自滚动）
+async function expectMobileMeetingLayoutSound(page: Page) {
+  const metrics = await page.evaluate(() => {
+    const header = document.querySelector('.meeting-header')?.getBoundingClientRect()
+    const video = document.querySelector('.meeting-video-area')?.getBoundingClientRect()
+    const panel = document.querySelector('.meeting-side-panel')?.getBoundingClientRect()
+    const doc = document.scrollingElement!
+    return {
+      headerBottom: header?.bottom ?? -1,
+      headerHeight: header?.height ?? -1,
+      videoTop: video?.top ?? -1,
+      videoHeight: video?.height ?? -1,
+      panelBottom: panel?.bottom ?? -1,
+      scrollHeight: doc.scrollHeight,
+      innerHeight: window.innerHeight,
+    }
+  })
+  expect(metrics.headerHeight, JSON.stringify(metrics)).toBeGreaterThan(0)
+  expect(metrics.videoHeight, JSON.stringify(metrics)).toBeGreaterThan(120)
+  expect(metrics.headerBottom, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.videoTop + 1)
+  expect(metrics.panelBottom, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.innerHeight + 1)
+  expect(metrics.scrollHeight, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.innerHeight + 1)
+}
+
 // ===================== 产品截图（README 用） =====================
 // 在真实后端栈上走一遍完整产品流程并截图：登录/注册页、房间列表、双人会议（假摄像头画面）、
 // 端到端加密聊天、手机竖屏布局、个人中心。只在 E2E_SCREENSHOTS=1 时执行，仅 Chromium。
@@ -169,6 +194,7 @@ test.describe('product screenshots (E2E_SCREENSHOTS=1 + backend stack)', () => {
     // 5) 手机竖屏布局（PWA）
     await bob.page.setViewportSize({ width: 390, height: 844 })
     await bob.page.waitForTimeout(1000)
+    await expectMobileMeetingLayoutSound(bob.page)
     await shot(bob.page, '07-mobile-meeting')
 
     // 6) 个人中心（设备管理 / 修改密码 / E2EE 安全）

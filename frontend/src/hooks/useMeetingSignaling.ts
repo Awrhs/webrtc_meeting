@@ -51,8 +51,8 @@ export function useMeetingSignaling(callbacks: UseMeetingSignalingCallbacks) {
       setMediaE2EEState
     )
 
-    // 同一个人入会会收到两次 user_joined：API 的 join 接口广播一次，信令 join_room 再广播一次。
-    // 短时间内对同一用户只处理一次，否则弹两次提示、多做一次无谓的密钥轮换
+    // 服务端只在信令 join_room 时广播一次 user_joined；这里再按用户做短时去重，
+    // 防止对方信令快速重连（再次 join_room）时弹两次提示、多做一次无谓的密钥轮换
     const recentJoins = new Map<number, number>()
     signaling.on('user_joined', (msg) => {
       if (msg.user_id === callbacks.currentUserId) return

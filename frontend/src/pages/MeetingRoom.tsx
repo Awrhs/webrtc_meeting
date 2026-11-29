@@ -452,8 +452,9 @@ export default function MeetingRoom() {
   )
 
   return (
-    <Layout style={{ height: '100vh' }}>
+    <Layout className="meeting-layout">
       <Header
+        className="meeting-header"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -463,7 +464,7 @@ export default function MeetingRoom() {
           height: 64,
         }}
       >
-        <div>
+        <div className="meeting-header-info">
           <span style={{ fontSize: 16, fontWeight: 'bold' }}>{currentRoom?.name}</span>
           {currentRoom?.topic && (
             <span style={{ marginLeft: 16, color: '#888' }}>{currentRoom.topic}</span>
@@ -484,7 +485,7 @@ export default function MeetingRoom() {
         </Dropdown>
       </Header>
       <Layout className="meeting-main-layout">
-        <Content style={{ background: '#000', overflow: 'hidden' }}>
+        <Content className="meeting-video-area" style={{ background: '#000', overflow: 'hidden' }}>
           <VideoGrid
             members={members}
             currentUserId={currentUserId}
